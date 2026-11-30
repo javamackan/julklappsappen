@@ -1,5 +1,5 @@
 import {
-  arrayUnion, collection, doc, FieldPath, getDocFromServer, onSnapshot, query,
+  arrayRemove, arrayUnion, deleteField, collection, doc, FieldPath, getDocFromServer, onSnapshot, query,
   runTransaction, Timestamp, where, writeBatch, type Bytes, type Firestore, type FirestoreError,
 } from 'firebase/firestore'
 
@@ -28,7 +28,7 @@ export function inviteUrl(groupId: string, token: string) {
 export function watchGroups(db: Firestore, uid: string, next: (groups: FamilyGroup[]) => void, error: (e: FirestoreError) => void) {
   const mine = query(collection(db, 'groups'), where('memberUids', 'array-contains', uid))
   return onSnapshot(mine, { includeMetadataChanges: true }, snapshot => {
-    if (snapshot.metadata.hasPendingWrites) return
+    if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return
     next(snapshot.docs.map(d => ({ ...d.data(), id: d.id } as FamilyGroup)).sort((a, b) => a.name.localeCompare(b.name, 'sv')))
   }, error)
 }
@@ -94,4 +94,27 @@ export async function acceptInvitation(db: Firestore, link: InviteLink, invitati
   if (portrait) batch.set(doc(group, 'portraits', uid), { image: portrait })
   batch.delete(doc(group, 'invitations', link.token))
   await batch.commit()
+}
+
+export async function manageMember(db: Firestore, groupId: string, target: string, change: { name: string } | { remove: true }) {
+  const group = doc(db, 'groups', groupId)
+  await runTransaction(db, async tx => {
+    const snapshot = await tx.get(group)
+    const current = snapshot.data() as FamilyGroup
+    const member = current.members[target]
+    if (!member) throw new InviteProblem('Medlemmen finns inte längre i gruppen.')
+    const seat = doc(group, 'seats', member.slot)
+    if ('name' in change) {
+      const name = change.name.trim()
+      if (!name || name.length > 50) throw new InviteProblem('Skriv ett namn med högst 50 tecken.')
+      tx.update(group, 'managedUid', target, new FieldPath('members', target, 'name'), name)
+      if (target !== current.ownerUid) tx.update(seat, { displayName: name })
+    } else {
+      if (target === current.ownerUid) throw new InviteProblem('Gruppägaren måste vara kvar i gruppen.')
+      tx.update(group, 'managedUid', target, 'memberUids', arrayRemove(target), new FieldPath('members', target), deleteField())
+      tx.delete(seat)
+      tx.delete(doc(group, 'portraits', target))
+      tx.delete(doc(group, 'portraitSuggestions', target))
+    }
+  })
 }

@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocFromServer, onSnapshot, or, query, runTransaction, serverTimestamp, setDoc, updateDoc,
+  collection, doc, getDocFromServer, onSnapshot, or, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc,
   where, type DocumentReference, type Firestore, type FirestoreError,
   type Query, type Timestamp,
 } from 'firebase/firestore'
@@ -130,5 +130,31 @@ export function releaseGift(db: Firestore, uid: string, entry: BagEntry) {
     transaction.delete(doc(itemRef(db, entry), 'reservation', 'state'))
     transaction.delete(claimRef(db, entry.groupId, entry))
     transaction.delete(ref)
+  })
+}
+
+export type GiftComment = { id: string; author: string; text: string; createdAt: Timestamp }
+function commentsRef(db: Firestore, groupId: string, a: GiftAddress) {
+  return collection(claimRef(db, groupId, a), 'comments')
+}
+export function watchComments(db: Firestore, groupId: string, a: GiftAddress, next: (rows: GiftComment[]) => void, fail: Failure) {
+  return watchRows(query(commentsRef(db, groupId, a), orderBy('createdAt')), (id, data) => ({ ...data, id } as GiftComment), next, fail)
+}
+export function commentOnGift(db: Firestore, groupId: string, a: GiftAddress, uid: string, message: string) {
+  const text = message.trim()
+  if (!text || text.length > 800) throw new GiftProblem('Skriv en kommentar med högst 800 tecken.')
+  return setDoc(doc(commentsRef(db, groupId, a)), { author: uid, text, createdAt: serverTimestamp() })
+}
+
+export function clearFormerClaim(db: Firestore, groupId: string, a: GiftAddress, expected: { giver: string; token: string }) {
+  const claim = claimRef(db, groupId, a)
+  return runTransaction(db, async tx => {
+    const current = await tx.get(claim)
+    if (current.get('token') !== expected.token || current.get('giver') !== expected.giver) {
+      throw new GiftProblem('Paxningen har ändrats. Öppna listan igen.')
+    }
+    tx.delete(doc(itemRef(db, a), 'reservation', 'state'))
+    tx.delete(claim)
+    tx.delete(bagRef(db, expected.giver, a))
   })
 }

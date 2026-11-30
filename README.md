@@ -5,12 +5,16 @@ Mobilwebbapp i React och TypeScript för familjens julklappslistor. Familjepilot
 ## Julklappar i tre flikar
 
 - **Min önskelista.** Lägg till, ändra och ta bort egna önskningar. Bara namnet på klappen är obligatoriskt. Pris i kronor, länk och detaljer är frivilliga.
-- **Familjens listor.** Tryck på ett av familjens porträtt för att öppna en lista. Byt person i porträttraden eller välj **Alla medlemmar** för att återgå. På en annan medlems lista kan du paxa en önskning eller lägg till en hemlig presentidé. Övriga givare i gruppen ser vem som paxat. Mottagaren kan aldrig läsa paxningen eller de hemliga idéerna med sitt appkonto.
+- **Familjens listor.** Tryck på ett av familjens porträtt för att öppna en lista. Byt person i porträttraden eller välj **Alla medlemmar** för att återgå. På en annan medlems lista kan du paxa en önskning eller lägga till en hemlig presentidé. Övriga givare i gruppen ser vem som paxat. Mottagaren kan aldrig läsa paxningen eller de hemliga idéerna med sitt appkonto.
 - **Min tomtesäck.** Se dina paxade klappar, markera dem privat som köpta, ångra köpmarkeringen eller släpp en paxning. Om en önskning ändras visas det nya innehållet. Tas den bort behåller givaren en kopia i sin säck och kan fortfarande släppa paxningen.
 
 Varje önskning har ett stabilt ID. En paxning skapar en gemensam reservation, givarens uppgift för den aktuella gruppen och en privat rad i tomtesäcken i samma Firestore-transaktion. Databasreglerna skyddar även önskningar som tillhör gruppägaren. Om samma önskning senare delas med en andra grupp gäller reservationen i båda. Givarens namn visas i gruppen där klappen paxades.
 
+På varje önskning och hemlig idé kan de andra gruppmedlemmarna öppna **Kommentarer** och skriva till varandra. Tråden visas även i givarens tomtesäck. Kommentarerna tillhör den aktuella gruppen och ger inga notiser.
+
 ## Grupp och inbjudningar
+
+Med **Administrera gruppen** kan ägaren rätta visningsnamn, byta porträtt direkt, välja pepparkakan och ta bort en annan medlem. Borttagning frigör platsen och stänger gruppåtkomsten. Kontot och personens önskningar finns kvar vid en ny inbjudan. En annan givare kan frigöra en tidigare medlems paxning på klappens kort.
 
 Gruppens deltagare finns under flikarna. Ägaren öppnar **Grupp och inbjudningar** för att bjuda in fler. Gruppägaren anger visningsnamn och mejladress och kan lägga till ett beskuret porträttförslag. Sedan skapar ägaren länken och delar den via exempelvis Messenger. Länken gäller i sju dagar och kan kopieras igen eller återkallas. Efter mejlbekräftelsen ser mottagaren sitt visningsnamn och sitt eventuella porträttförslag. Mottagaren kan godkänna bilden, ladda upp en egen eller välja pepparkakan. Medlemskapet och bildvalet sparas tillsammans. För äldre inbjudningar får mottagaren fortfarande skriva sitt visningsnamn. En förhandsvisning förbrukar aldrig länken. Endast ägaren ser inbjudningarnas mejladresser.
 

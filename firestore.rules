@@ -40,9 +40,25 @@ service cloud.firestore {
           && get(invitePath(get(seat).data.token)).data.get('displayName', member.name) == member.name
           && recipient(get(seat).data) && getAfter(seat).data.claimedBy == uid;
       }
+      function manageMember() {
+        let after = request.resource.data;
+        let before = resource.data;
+        let target = after.managedUid;
+        let old = before.members[target];
+        let changed = after.diff(before).affectedKeys();
+        return target in before.memberUids && after.members.diff(before.members).affectedKeys().hasOnly([target])
+          && ((changed.hasOnly(['managedUid','members']) && target in after.members
+            && after.members[target].diff(old).affectedKeys().hasOnly(['name'])
+            && after.members[target].name is string && after.members[target].name.size() > 0 && after.members[target].name.size() <= 50)
+          || (target != before.ownerUid && changed.hasOnly(['managedUid','members','memberUids'])
+            && !(target in after.members) && after.memberUids == before.memberUids.removeAll([target])
+            && !existsAfter(seatPath(old.slot))
+            && !existsAfter(/databases/$(database)/documents/groups/$(groupId)/portraits/$(target))
+            && !existsAfter(/databases/$(database)/documents/groups/$(groupId)/portraitSuggestions/$(target))));
+      }
       // Endast projektadministrationen skapar grupper under familjepiloten.
       allow read: if verified() && request.auth.uid in resource.data.memberUids;
-      allow update: if verified() && joining();
+      allow update: if (owner() && manageMember()) || (verified() && joining());
 
       // Förslaget får bara läsas av gruppägaren och den avbildade medlemmen.
       match /portraitSuggestions/{target} {
@@ -67,10 +83,10 @@ service cloud.firestore {
           return verified() && request.auth.uid == target && bothMembers(groupId, target);
         }
         allow read: if verified() && memberOf(groupId);
-        allow create, update: if verified() && request.auth.uid == target
+        allow create, update: if verified() && (request.auth.uid == target || owner())
           && target in getAfter(groupPath()).data.memberUids
           && request.resource.data.keys().hasOnly(['image']) && validImage(request.resource.data.image);
-        allow delete: if ownPortrait();
+        allow delete: if ownPortrait() || (owner() && bothMembers(groupId, target));
       }
 
       match /seats/{slot} {
@@ -99,10 +115,14 @@ service cloud.firestore {
         }
         allow read: if owner();
         allow create: if owner() && validOffer();
-        allow update: if claim() || (owner() && resource.data.claimedBy == ''
+        allow update: if (owner() && resource.data.claimedBy != ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
+          && request.resource.data.displayName == getAfter(groupPath()).data.members[resource.data.claimedBy].name)
+          || claim() || (owner() && resource.data.claimedBy == ''
           && resource.data.expiresAt <= request.time && validOffer()
           && request.resource.data.token != resource.data.token && !existsAfter(invitePath(resource.data.token)));
-        allow delete: if owner() && resource.data.claimedBy == '' && !existsAfter(invitePath(resource.data.token));
+        allow delete: if owner() && ((resource.data.claimedBy == '' && !existsAfter(invitePath(resource.data.token)))
+          || (resource.data.claimedBy != '' && !(resource.data.claimedBy in getAfter(groupPath()).data.memberUids)));
       }
 
       match /invitations/{code} {
@@ -154,6 +174,14 @@ service cloud.firestore {
       let key = sackKey(target, kind, id);
       return /databases/$(database)/documents/sacks/$(uid)/items/$(key);
     }
+    function orphaned(groupId, target, kind, id) {
+      let claim = claimPath(groupId, target, kind, id);
+      return groupId != '' && verified() && request.auth.uid != target && bothMembers(groupId, target)
+        && exists(claim) && !(get(claim).data.giver in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids)
+        && get(claim).data.token == get(statePath(target, kind, id)).data.token
+        && !existsAfter(claim) && !existsAfter(statePath(target, kind, id))
+        && !existsAfter(sackPath(get(claim).data.giver, target, kind, id));
+    }
     function validContent(v) {
       return v.title is string && v.title.size() <= 120 && v.details is string && v.details.size() <= 800
         && v.url is string && v.url.size() <= 2048 && (v.url == '' || v.url.matches('https?://[^/ ].*'))
@@ -194,6 +222,8 @@ service cloud.firestore {
           && !exists(myBag()) && getAfter(myBag()).data.token == request.resource.data.token;
         allow delete: if verified() && request.auth.uid != target
           && get(myBag()).data.token == resource.data.token && !existsAfter(myBag());
+        allow delete: if orphaned(get(giftPath(target, kind, id)).data.homeGroup, target, kind, id)
+          || orphaned(get(giftPath(target, kind, id)).data.secondaryGroup, target, kind, id);
       }
     }
 
@@ -206,6 +236,20 @@ service cloud.firestore {
         && getAfter(myBag()).data.groupId == groupId;
       allow delete: if verified() && request.auth.uid == resource.data.giver
         && !existsAfter(myBag()) && !existsAfter(statePath(target, kind, id));
+      allow delete: if orphaned(groupId, target, kind, id);
+    }
+
+    match /groups/{groupId}/giftLists/{target}/{kind}/{id}/comments/{comment} {
+      function canDiscuss() {
+        let item = get(giftPath(target, kind, id)).data;
+        return verified() && request.auth.uid != target && knownKind(kind) && bothMembers(groupId, target)
+          && sharedIn(item, groupId) && !item.removed;
+      }
+      allow read: if canDiscuss();
+      allow create: if canDiscuss() && request.resource.data.keys().hasOnly(['author','text','createdAt'])
+        && request.resource.data.author == request.auth.uid && request.resource.data.createdAt == request.time
+        && request.resource.data.text is string && request.resource.data.text.size() <= 800
+        && request.resource.data.text.matches('(?s).*[^[:space:]].*');
     }
 
     match /sacks/{giver}/items/{key} {
@@ -225,11 +269,14 @@ service cloud.firestore {
         return !existsAfter(statePath(v.recipient, v.kind, v.id))
           && !existsAfter(claimPath(v.groupId, v.recipient, v.kind, v.id));
       }
-      allow read: if mine();
+      allow read: if mine() && memberOf(resource.data.groupId);
       allow create: if mine() && validClaim(request.resource.data);
-      allow update: if mine() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bought'])
+      allow update: if mine() && memberOf(resource.data.groupId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bought'])
         && request.resource.data.bought is bool;
       allow delete: if mine() && released(resource.data);
+      allow delete: if resource.data.token == get(claimPath(resource.data.groupId, resource.data.recipient, resource.data.kind, resource.data.id)).data.token
+        && giver == get(claimPath(resource.data.groupId, resource.data.recipient, resource.data.kind, resource.data.id)).data.giver
+        && orphaned(resource.data.groupId, resource.data.recipient, resource.data.kind, resource.data.id);
     }
   }
 }

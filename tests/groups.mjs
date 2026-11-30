@@ -1,3 +1,4 @@
+import { testAdminAndComments } from './admin-comments.mjs'
 import assert from 'node:assert/strict'
 import { testGifts } from './gifts.mjs'
 import { testPortraits } from './portraits.mjs'
@@ -108,6 +109,7 @@ try {
   console.log('Godkänt: medlemskap, gruppgränser, privata mejladresser, samtidiga inbjudningar och inträden, kvot, engångslänkar, utgångstid och återkallelse.')
   await testGifts({ groupId, otherId: 'annan-' + runId, owner, first, second, stranger, unverified })
   await testPortraits({ groupId, otherId: 'annan-' + runId, owner, first, second, stranger, unverified })
+  await testAdminAndComments({ groupId, otherId: 'annan-' + runId, owner, first, second, stranger })
 } finally {
   await Promise.all(clients.map(async ({ app, db }) => { await terminate(db); await deleteApp(app) }))
 }

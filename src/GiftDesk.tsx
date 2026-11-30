@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type DependencyList } fro
 import type { Firestore } from 'firebase/firestore'
 import type { FamilyGroup } from './groupData'
 import {
-  createGift, editGift, releaseGift, removeGift, reserveGift, setPurchased, watchBag,
+  clearFormerClaim, commentOnGift, watchComments, type GiftComment, createGift, editGift, releaseGift, removeGift, reserveGift, setPurchased, watchBag,
   watchGroupClaim, watchHold, watchItem, watchList, type BagEntry, type Gift, type GiftAddress, type GiftKind,
 } from './giftData'
 import { actionError, GiftEditor, GiftInfo } from './GiftEditor'
 import { Avatar } from './Portraits'
 import { useGiftEffects } from './Festivity'
+import './wishLetter.css'
 
 type Desk = { db: Firestore; group: FamilyGroup; uid: string }
 type ListProps = Desk & { recipient: string; kind: GiftKind }
@@ -51,14 +52,59 @@ function Reservation({ db, group, uid, address, openBag }: Desk & { address: Gif
   }
   if (hold.failed || claim.failed) return <ReadError retry={() => { hold.retry(); claim.retry() }} />
   if (hold.value === undefined || claim.value === undefined) return <small role="status">Hämtar paxning …</small>
+  async function clearClaim() {
+    if (!claim.value || busy) return
+    setBusy(true)
+    setError('')
+    try { await clearFormerClaim(db, group.id, address, claim.value) }
+    catch (err) { setError(actionError(err)) }
+    finally { setBusy(false) }
+  }
   const giver = hold.value && claim.value?.token === hold.value.token ? claim.value.giver : null
   return <div className="reserve-area">
     {hold.value ? <div className="button-row">
       <span className="claimed" role="status">{giver === uid ? 'Paxad av dig' : giver && group.members[giver] ? 'Paxad av ' + group.members[giver].name : 'Redan paxad'}</span>
+      {giver && !group.members[giver] && <button className="link" disabled={busy} onClick={() => void clearClaim()}>Frigör tidigare medlems paxning</button>}
       {giver === uid && <button className="link" onClick={openBag}>Visa i tomtesäcken</button>}
     </div> : <button className="green" disabled={busy} onClick={e => void reserve(e.currentTarget)}>{busy ? 'Paxar …' : 'Paxa klappen'}</button>}
-    {error && !hold.value && <p className="notice error" role="alert">{error}</p>}
+    {error && <p className="notice error" role="alert">{error}</p>}
   </div>
+}
+
+const commentTime = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+function CommentThread({ db, group, uid, address }: Desk & { address: GiftAddress }) {
+  const { recipient, kind, id } = address
+  const comments = useFeed<GiftComment[]>((ok, fail) => watchComments(db, group.id, address, ok, fail), [db, group.id, recipient, kind, id])
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function send(event: React.FormEvent) {
+    event.preventDefault()
+    if (!draft.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try { await commentOnGift(db, group.id, address, uid, draft); setDraft('') }
+    catch (err) { setError(actionError(err)) }
+    finally { setBusy(false) }
+  }
+  if (comments.failed) return <ReadError retry={comments.retry} />
+  return <div className="comment-thread">
+    {comments.value === undefined ? <p role="status">Hämtar kommentarer …</p> : comments.value.length ?
+      <ol>{comments.value.map(c => <li key={c.id}><strong>{group.members[c.author]?.name ?? 'Tidigare medlem'}</strong>
+        <time dateTime={c.createdAt.toDate().toISOString()}>{commentTime.format(c.createdAt.toDate())}</time>
+        <p>{c.text}</p></li>)}</ol> : <p>Inga kommentarer ännu.</p>}
+    <form onSubmit={send}><label>Din kommentar<textarea rows={2} maxLength={800} required disabled={busy} value={draft}
+      onChange={e => setDraft(e.target.value)} /></label><button className="green" disabled={busy || !draft.trim()}>{busy ? 'Skickar …' : 'Skicka kommentar'}</button></form>
+    {error && <p role="alert" className="notice error">{error}</p>}
+  </div>
+}
+
+function Comments(props: Desk & { address: GiftAddress }) {
+  const [open, setOpen] = useState(false)
+  return <div className="comments"><button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+    {open ? 'Dölj kommentarer' : 'Kommentarer'}</button>
+    {open && <CommentThread {...props} />}</div>
 }
 
 function GiftCard({ db, group, uid, recipient, kind, gift, openBag }: ListProps & { gift: Gift; openBag: () => void }) {
@@ -87,6 +133,7 @@ function GiftCard({ db, group, uid, recipient, kind, gift, openBag }: ListProps 
         <button className="link" onClick={() => setDeleting(true)}>Ta bort</button>
       </div>)}
       {recipient !== uid && <Reservation db={db} group={group} uid={uid} address={address} openBag={openBag} />}
+      {recipient !== uid && <Comments {...{ db, group, uid, address }} />}
     </>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </li>
@@ -98,8 +145,11 @@ function GiftList({ db, group, uid, recipient, kind, openBag }: ListProps & { op
   const idea = kind === 'ideas'
   const mine = recipient === uid
   const name = group.members[recipient].name
-  return <section className="gift-section">
-    <div className="gift-heading">{!idea && <Avatar uid={recipient} />}<h2>{idea ? 'Hemliga presentidéer' : mine ? 'Min önskelista' : 'Önskningar från ' + name}</h2></div>
+  return <section className={idea ? 'gift-section' : 'gift-section wish-letter'}>
+    {idea ? <div className="gift-heading"><h2>Hemliga presentidéer</h2></div> : <header className="letter-heading">
+      <span className="letter-portrait"><Avatar uid={recipient} /></span>
+      <h2>{mine ? 'Min önskelista' : <><span className="letter-from">Önskningar från</span>{' '}{name}</>}</h2>
+    </header>}
     {idea && <p className="section-note">Här kan ni tipsa varandra om klappar till {name}. Bara de andra i gruppen ser idéerna.</p>}
     {(mine || idea) && (adding ? <GiftEditor idea={idea} save={async v => { await createGift(db, group.id, recipient, kind, uid, v) }}
       cancel={() => setAdding(false)} /> : <button className={idea ? 'green' : ''} onClick={() => setAdding(true)}>{idea ? 'Lägg till hemlig idé' : 'Lägg till önskning'}</button>)}
@@ -130,6 +180,7 @@ function SackCard({ db, group, uid, entry }: Desk & { entry: BagEntry }) {
     <div className="sack-header"><span className="sack-recipient"><Avatar uid={entry.recipient} small />Till {group.members[entry.recipient]?.name ?? 'en gruppmedlem'}</span>
       {entry.bought && <span className="claimed">Köpt ✓</span>}</div>
     <GiftInfo item={display} />
+    {live.value && !live.value.removed && group.members[entry.recipient] && entry.recipient !== uid && <Comments {...{ db, group, uid }} address={entry} />}
     {live.failed && <ReadError retry={live.retry} />}
     {removed && <p className="section-note">{entry.kind === 'ideas' ? 'Presentidén har tagits bort.' : 'Önskningen har tagits bort från listan.'} Du har kvar din paxning.</p>}
     {confirm ? <div className="confirm-box">
@@ -155,7 +206,8 @@ function Sack({ db, group, uid }: Desk) {
 }
 
 function FamilyLists({ db, group, uid, openBag }: Desk & { openBag: () => void }) {
-  const [recipient, setRecipient] = useState('')
+  const [chosen, setRecipient] = useState('')
+  const recipient = group.members[chosen] ? chosen : ''
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const row = strip.current

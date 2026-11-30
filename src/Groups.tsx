@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
+import { GroupAdmin } from './GroupAdmin'
 import { GiftDesk } from './GiftDesk'
 import { GroupPortraits, OwnPortrait, Members, PortraitEditor } from './Portraits'
 import { GiftEffects, SoundButton } from './Festivity'
 import { portraitSrc } from './portraitData'
-import type { Bytes, Firestore } from 'firebase/firestore'
+import { doc, onSnapshot, type Bytes, type Firestore } from 'firebase/firestore'
 import {
   acceptInvitation, InviteProblem, inviteUrl, offerSeat, readInvitation, revokeSeat, watchGroups, watchSeats,
   type FamilyGroup, type Invitation, type InviteLink, type Seat,
@@ -202,7 +203,22 @@ function GroupInvites({ db, group, address }: { db: Firestore; group: FamilyGrou
   </section>
 }
 
+function MemberAccess({ db, groupId, uid, children }: { db: Firestore; groupId: string; uid: string; children: ReactNode }) {
+  const [access, setAccess] = useState<'loading' | 'member' | 'removed' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => onSnapshot(doc(db, 'groups', groupId), { includeMetadataChanges: true }, snapshot => {
+    if (!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+      setAccess(snapshot.data()?.memberUids?.includes(uid) ? 'member' : 'removed')
+    }
+  }, error => setAccess(error.code === 'permission-denied' ? 'removed' : 'error')), [db, groupId, uid, attempt])
+  if (access === 'member') return children
+  if (access === 'removed') return <p role="status">Du är inte längre medlem i gruppen. Öppna en ny inbjudan för att gå med igen.</p>
+  if (access === 'error') return <p role="alert">Gruppen kunde inte öppnas. <button className="link" onClick={() => setAttempt(n => n + 1)}>Försök igen</button></p>
+  return <p role="status">Öppnar gruppen …</p>
+}
+
 export function Groups({ db, user, invite, dismissInvite }: { db: Firestore; user: User; invite: InviteLink | null; dismissInvite: () => void }) {
+  const [adminGroup, setAdminGroup] = useState('')
   const [groups, setGroups] = useState<FamilyGroup[] | null>(null)
   const [selected, setSelected] = useState('')
   const [failed, setFailed] = useState(false)
@@ -223,15 +239,19 @@ export function Groups({ db, user, invite, dismissInvite }: { db: Firestore; use
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
     </label>}
-    <GroupPortraits key={group.id} db={db} groupId={group.id}><GiftEffects>
+    <MemberAccess key={group.id} db={db} groupId={group.id} uid={user.uid}><GroupPortraits db={db} groupId={group.id}><GiftEffects>
     <div className="group-heading"><h1 className="group-title">{group.name}</h1><SoundButton /></div>
-    <OwnPortrait db={db} group={group} uid={user.uid} />
+    {group.ownerUid === user.uid && <button className="link admin-toggle" onClick={() => setAdminGroup(adminGroup === group.id ? '' : group.id)}>
+      {adminGroup === group.id ? '← Till önskelistorna' : 'Administrera gruppen'}</button>}
+    {group.ownerUid === user.uid && adminGroup === group.id ? <>
+      <GroupAdmin db={db} group={group} /><GroupInvites db={db} group={group} address={user.email ?? ''} />
+    </> : <><OwnPortrait db={db} group={group} uid={user.uid} />
     <GiftDesk key={group.id} db={db} group={group} uid={user.uid} />
     <details key={'settings-' + group.id} className="group-panel">
       <summary>{group.ownerUid === user.uid ? 'Grupp och inbjudningar' : 'Gruppmedlemmar'}</summary>
       <Members db={db} group={group} uid={user.uid} />
       {group.ownerUid === user.uid && <GroupInvites key={group.id} db={db} group={group} address={user.email ?? ''} />}
-    </details>
-    </GiftEffects></GroupPortraits>
+    </details></>}
+    </GiftEffects></GroupPortraits></MemberAccess>
   </>
 }

@@ -20,7 +20,7 @@ export async function testPortraits({ groupId, otherId, owner, first, second, st
   for (const who of [second, stranger, unverified]) await assert.rejects(getDocFromServer(pending(who)), denied)
   await assert.rejects(getDocsFromServer(collection(second.db, 'groups', groupId, 'portraitSuggestions')), denied)
   assert.ok((await getDocFromServer(shown(second))).exists())
-  await assert.rejects(choosePortrait(owner.db, groupId, first.uid, older, 'accept'), denied)
+  await assert.rejects(choosePortrait(second.db, groupId, first.uid, older, 'accept'), denied)
   await assert.rejects(setDoc(shown(second), { image: img }), denied)
   await assert.rejects(setDoc(shown(stranger, groupId, stranger.uid), { image: replacement }), denied)
   await assert.rejects(setDoc(shown(first), { image: Bytes.fromUint8Array(new Uint8Array(maxPortraitBytes + 1)) }), denied)

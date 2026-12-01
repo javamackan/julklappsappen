@@ -66,7 +66,9 @@ function Reservation({ db, group, uid, address, openBag }: Desk & { address: Gif
       <span className="claimed" role="status">{giver === uid ? 'Paxad av dig' : giver && group.members[giver] ? 'Paxad av ' + group.members[giver].name : 'Redan paxad'}</span>
       {giver && !group.members[giver] && <button className="link" disabled={busy} onClick={() => void clearClaim()}>Frigör tidigare medlems paxning</button>}
       {giver === uid && <button className="link" onClick={openBag}>Visa i tomtesäcken</button>}
-    </div> : <button className="green" disabled={busy} onClick={e => void reserve(e.currentTarget)}>{busy ? 'Paxar …' : 'Paxa klappen'}</button>}
+    </div> : <button className="green gift-action" disabled={busy} onClick={e => void reserve(e.currentTarget)}>
+      <img src="/julikoner/paket.webp" alt="" />{busy ? 'Paxar …' : 'Paxa klappen'}
+    </button>}
     {error && <p className="notice error" role="alert">{error}</p>}
   </div>
 }
@@ -145,14 +147,18 @@ function GiftList({ db, group, uid, recipient, kind, openBag }: ListProps & { op
   const idea = kind === 'ideas'
   const mine = recipient === uid
   const name = group.members[recipient].name
-  return <section className={idea ? 'gift-section' : 'gift-section wish-letter'}>
-    {idea ? <div className="gift-heading"><h2>Hemliga presentidéer</h2></div> : <header className="letter-heading">
+  return <section className={'gift-section gift-paper ' + (idea ? 'secret-letter' : 'wish-letter')}>
+    {idea ? <header className="secret-heading">
+      <h2>Hemliga presentidéer</h2>
+      <p className="section-note">Här kan ni tipsa varandra om klappar till {name}. Bara de andra i gruppen ser idéerna.</p>
+    </header> : <header className="letter-heading">
       <span className="letter-portrait"><Avatar uid={recipient} /></span>
       <h2>{mine ? 'Min önskelista' : <><span className="letter-from">Önskningar från</span>{' '}{name}</>}</h2>
     </header>}
-    {idea && <p className="section-note">Här kan ni tipsa varandra om klappar till {name}. Bara de andra i gruppen ser idéerna.</p>}
     {(mine || idea) && (adding ? <GiftEditor idea={idea} save={async v => { await createGift(db, group.id, recipient, kind, uid, v) }}
-      cancel={() => setAdding(false)} /> : <button className={idea ? 'green' : ''} onClick={() => setAdding(true)}>{idea ? 'Lägg till hemlig idé' : 'Lägg till önskning'}</button>)}
+      cancel={() => setAdding(false)} /> : <button className={idea ? 'gift-action secret-action' : undefined} onClick={() => setAdding(true)}>
+        {idea && <img src="/julikoner/onskelista.webp" alt="" />}{idea ? 'Lägg till hemlig idé' : 'Lägg till önskning'}
+      </button>)}
     {list.failed ? <ReadError retry={list.retry} /> : list.value === undefined ? <p role="status" className="list-status">Hämtar listan …</p>
       : list.value.length ? <ul className="gift-list">{list.value.map(gift => <GiftCard key={gift.id} {...{ db, group, uid, recipient, kind, gift, openBag }} />)}</ul>
       : <p className="empty-state">{idea ? 'Inga hemliga idéer ännu.' : mine ? 'Vad skulle du bli glad av på julafton? Lägg till din första önskning.' : name + ' har inte lagt in några önskningar ännu.'}</p>}

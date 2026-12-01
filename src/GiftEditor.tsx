@@ -60,7 +60,9 @@ export function GiftEditor({ original = emptyGift, idea, save, cancel }: {
     <label htmlFor={fieldId + '-price'}>Ungefärligt pris i kronor <small>(valfritt)</small></label>
     <input id={fieldId + '-price'} type="text" inputMode="decimal" maxLength={20} value={price} onChange={e => setPrice(e.target.value)} />
     <div className="button-row">
-      <button type="submit" disabled={busy}>{busy ? 'Sparar …' : idea ? 'Spara idé' : 'Spara önskning'}</button>
+      <button type="submit" className={idea ? 'gift-action secret-action' : undefined} disabled={busy}>
+        {idea && <img src="/julikoner/onskelista.webp" alt="" />}{busy ? 'Sparar …' : idea ? 'Spara idé' : 'Spara önskning'}
+      </button>
       <button className="link" type="button" disabled={busy} onClick={cancel}>Avbryt</button>
     </div>
     {error && <p className="notice error" role="alert">{error}</p>}

@@ -69,7 +69,6 @@ h3 { font-size: 1.05rem; margin-top: 22px; }
 .gift-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: 5px; margin: 0 0 22px; padding: 4px; border: 1px solid #cfbd94; border-radius: 17px; background: #eee2cb; }
 .gift-nav button { display: grid; align-content: start; justify-items: center; gap: 3px; padding: 6px 2px; font-size: clamp(.79rem,3.2vw,.94rem); line-height: 1.18; min-height: 62px; color: #345345; border: 1px solid transparent; background: transparent; border-radius: 12px; box-shadow: none; }
 .gift-nav button[aria-pressed=true] { background: linear-gradient(145deg,#fffdf6,#fff5df); border-color: #b67740; color: #813822; box-shadow: 0 2px 3px #80583232; }
-.gift-section + .gift-section { margin-top: 26px; padding-top: 22px; border-top: 1px solid #dac8a6; }
 .gift-section > h2, .family-section > h2 { font-size: 1.45rem; }
 .section-note { font-size: .94rem; color: #3a5848; }
 .empty-state { padding: 15px 16px; margin: 16px 0 0; border-radius: 14px; background: #f3ead6; line-height: 1.5; }
@@ -113,8 +112,6 @@ h3 { font-size: 1.05rem; margin-top: 22px; }
 .gift-nav { background: linear-gradient(#eee1ca,#f3e8d5); }
 .gift-nav button { align-content: center; padding: 5px 2px 7px; gap: 4px; }
 .tab-icon { width: 50px; height: 44px; object-fit: contain; }
-.gift-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.gift-heading h2 { margin: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
 .avatar, .offer-image, .crop-preview {
   flex: none; width: 48px; height: 48px; object-fit: cover; border-radius: 50%; border: 2px solid #d1a562;
   background: linear-gradient(145deg,#fff9df,#ead5ab); box-shadow: 0 2px 4px #84572d24;
